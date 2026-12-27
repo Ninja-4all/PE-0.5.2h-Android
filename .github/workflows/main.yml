@@ -8,6 +8,8 @@ on:
 jobs:
   buildAndroid:
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write   # needed to read the draft release
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +49,67 @@ jobs:
           sed -i '/extension-webview/d' Project.xml
           sed -i '/name="VIDEOS_ALLOWED"/s/ || android//' Project.xml
           sed -i '/import extension.webview.WebView;/d' source/FlxVideo.hx
+
+      - name: Add the mod
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq '[.[].assets[] | select(.name | endswith(".rar"))][0].id')
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "$RUNNER_TEMP/mod.rar"
+          sudo apt-get update -qq && sudo apt-get install -y -qq unrar
+          mkdir "$RUNNER_TEMP/mod" && unrar x -idq "$RUNNER_TEMP/mod.rar" "$RUNNER_TEMP/mod/"
+          root=$(dirname "$(find "$RUNNER_TEMP/mod" -type d -name mods | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)")
+          echo "Mod folder: $root"
+          test -d "$root/assets" && test -d "$root/mods"
+          for d in data images music sounds weeks characters stages; do
+            if [ -d "$root/assets/$d" ]; then mkdir -p "assets/preload/$d" && cp -r "$root/assets/$d/." "assets/preload/$d/"; fi
+          done
+          for d in shared songs week2 week3 week4 week5 week6; do
+            if [ -d "$root/assets/$d" ]; then mkdir -p "assets/$d" && cp -r "$root/assets/$d/." "assets/$d/"; fi
+          done
+          rm -rf example_mods && cp -r "$root/mods" example_mods
+          {
+            (cd assets/preload && find . -type f | sed 's|^\./|assets/|')
+            (cd assets && find shared songs week[2-6] -type f | sed 's|^|assets/|')
+            (cd example_mods && find . -type f | sed 's|^\./|mods/|')
+          } | grep -v '\.mp3$' > "$RUNNER_TEMP/filelist.txt"
+          cp "$RUNNER_TEMP/filelist.txt" assets/preload/filelist.txt
+          wc -l assets/preload/filelist.txt
+
+      - name: Unpack files on first launch
+        run: |
+          python3 - <<'EOF'
+          p = 'source/SUtil.hx'
+          s = open(p, newline='').read().replace('\r\n', '\n')
+          a = s.index('if (!FileSystem.exists(SUtil.getPath() + "assets")){')
+          b = s.index('#end', a)
+          s = s[:a] + 'copyFiles();\n        ' + s[b:]
+          code = """#if android
+              static function copyFiles():Void
+              {
+                  var done:String = getPath() + "copied-0.9.6.txt";
+                  if (FileSystem.exists(done)) return;
+                  applicationAlert("First launch", "Press OK to unpack the game files. The screen may stay black for a few minutes. If Android says the app is not responding, tap Wait.");
+                  var list:String = lime.utils.Bytes.fromFile("assets/filelist.txt").toString();
+                  for (name in list.split(String.fromCharCode(10)))
+                  {
+                      if (name == "") continue;
+                      var bytes = lime.utils.Bytes.fromFile(name);
+                      if (bytes == null) continue;
+                      var target:String = getPath() + name;
+                      var folder:String = Path.directory(target);
+                      if (!FileSystem.exists(folder)) FileSystem.createDirectory(folder);
+                      sys.io.File.saveBytes(target, bytes);
+                  }
+                  sys.io.File.saveContent(done, "ok");
+              }
+              #end
+
+              //Thanks Forever Engine"""
+          s = s.replace('//Thanks Forever Engine', code, 1)
+          open(p, 'w').write(s)
+          EOF
 
       - name: Configure Android
         run: |
