@@ -35,12 +35,18 @@ jobs:
           haxelib --never --quiet install flixel-addons 2.11.0
           haxelib --never --quiet install flixel-ui 2.4.0
           haxelib --quiet install hscript 2.5.0
-          haxelib git linc_luajit https://github.com/jigsaw-4277821/linc_luajit.git
-          haxelib git AndroidTools https://github.com/jigsaw-4277821/AndroidTools.git
-          haxelib git extension-webview https://github.com/jigsaw-4277821/extension-webview.git
+          haxelib git linc_luajit https://github.com/AndreiRudenko/linc_luajit.git 46425aeccdd1d76e65782613a0710f96786c8b4c
+          haxelib git AndroidTools https://github.com/jigsaw-4277821/AndroidTools.git c8ee0414212e224b5ff4669390755806bb18ed95
           haxelib set lime 7.9.0
           haxelib set openfl 9.1.0
           haxelib list
+
+      # The old video library no longer exists, so videos are off on Android for now
+      - name: Turn off Android videos
+        run: |
+          sed -i '/extension-webview/d' Project.xml
+          sed -i '/name="VIDEOS_ALLOWED"/s/ || android//' Project.xml
+          sed -i '/import extension.webview.WebView;/d' source/FlxVideo.hx
 
       - name: Configure Android
         run: |
