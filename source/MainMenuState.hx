@@ -33,16 +33,14 @@ class MainMenuState extends MusicBeatState
 	private var camAchievement:FlxCamera;
 	
 	var optionShit:Array<String> = [
-		'story_mode',
 		'freeplay',
-		#if MODS_ALLOWED 'mods', #end
 		#if ACHIEVEMENTS_ALLOWED 'awards', #end
 		'credits',
-		#if !switch 'donate', #end
 		'options'
 	];
 
 	var magenta:FlxSprite;
+	var menuX:Float = 450; // centre of the option column
 	var camFollow:FlxObject;
 	var camFollowPos:FlxObject;
 	var debugKeys:Array<FlxKey>;
@@ -96,6 +94,37 @@ class MainMenuState extends MusicBeatState
 		
 		// magenta.scrollFactor.set();
 
+		// A different character on each visit: image, idle animation, height, background colour, left side?
+		var cast:Array<Array<Dynamic>> = [
+			['nightmare-bf', 'BF idle dance', 400, 0xFF07545D, false],
+			['nightmare-bambi', 'idle', 330, 0xFF16661C, true],
+			['tricky_nightmare', 'IdleTricky', 420, 0xFF5A0A0A, false],
+			['Eteled_IC', 'Eteled Idle', 420, 0xFF3A0A5A, false]
+		];
+		var pick:Array<Dynamic> = cast[FlxG.random.int(0, cast.length - 1)];
+		var onLeft:Bool = pick[4];
+		menuX = onLeft ? 880 : 450;
+
+		var tint:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		tint.setGraphicSize(FlxG.width, FlxG.height);
+		tint.updateHitbox();
+		tint.scrollFactor.set();
+		tint.color = pick[3];
+		tint.antialiasing = ClientPrefs.globalAntialiasing;
+		add(tint);
+
+		var char:FlxSprite = new FlxSprite();
+		char.frames = Paths.getSparrowAtlas('mainmenu/characters/' + pick[0]);
+		char.animation.addByPrefix('idle', pick[1], 24, true);
+		char.animation.play('idle');
+		char.setGraphicSize(0, pick[2]);
+		char.updateHitbox();
+		char.x = (onLeft ? 300 : 995) - char.width / 2;
+		char.y = 610 - char.height;
+		char.scrollFactor.set();
+		char.antialiasing = ClientPrefs.globalAntialiasing;
+		add(char);
+
 		menuItems = new FlxTypedGroup<FlxSprite>();
 		add(menuItems);
 
@@ -115,7 +144,7 @@ class MainMenuState extends MusicBeatState
 			menuItem.animation.addByPrefix('selected', optionShit[i] + " white", 24);
 			menuItem.animation.play('idle');
 			menuItem.ID = i;
-			menuItem.screenCenter(X);
+			menuItem.x = menuX - menuItem.width / 2;
 			menuItems.add(menuItem);
 			var scr:Float = (optionShit.length - 4) * 0.135;
 			if(optionShit.length < 6) scr = 0;
@@ -127,11 +156,8 @@ class MainMenuState extends MusicBeatState
 
 		FlxG.camera.follow(camFollowPos, null, 1);
 
-		var versionShit:FlxText = new FlxText(12, FlxG.height - 44, 0, "Psych Engine v" + psychEngineVersion, 12);
-		versionShit.scrollFactor.set();
-		versionShit.setFormat("VCR OSD Mono", 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
-		add(versionShit);
-		var versionShit:FlxText = new FlxText(12, FlxG.height - 24, 0, "Friday Night Funkin' v" + Application.current.meta.get('version'), 12);
+		var versionShit:FlxText = new FlxText(12, FlxG.height - 66, 0,
+			"Psych Engine v" + psychEngineVersion + "\nFNF Nightmares v0.9.6\n(c) IsItLucas?' Team. All Rights Reserved", 16);
 		versionShit.scrollFactor.set();
 		versionShit.setFormat("VCR OSD Mono", 16, FlxColor.WHITE, LEFT, FlxTextBorderStyle.OUTLINE, FlxColor.BLACK);
 		add(versionShit);
@@ -266,7 +292,7 @@ class MainMenuState extends MusicBeatState
 
 		menuItems.forEach(function(spr:FlxSprite)
 		{
-			spr.screenCenter(X);
+			spr.x = menuX - spr.width / 2;
 		});
 	}
 
@@ -291,9 +317,10 @@ class MainMenuState extends MusicBeatState
 				if(menuItems.length > 4) {
 					add = menuItems.length * 8;
 				}
-				camFollow.setPosition(spr.getGraphicMidpoint().x, spr.getGraphicMidpoint().y - add);
+				camFollow.setPosition(FlxG.width / 2, spr.getGraphicMidpoint().y - add);
 				spr.centerOffsets();
 			}
 		});
 	}
 }
+	
