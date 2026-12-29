@@ -95,13 +95,13 @@ class MainMenuState extends MusicBeatState
 		// magenta.scrollFactor.set();
 
 		// A different character on each visit: image, idle animation, height, background colour, left side?
-		var cast:Array<Array<Dynamic>> = [
+		var roster:Array<Array<Dynamic>> = [
 			['nightmare-bf', 'BF idle dance', 400, 0xFF07545D, false],
 			['nightmare-bambi', 'idle', 330, 0xFF16661C, true],
 			['tricky_nightmare', 'IdleTricky', 420, 0xFF5A0A0A, false],
 			['Eteled_IC', 'Eteled Idle', 420, 0xFF3A0A5A, false]
 		];
-		var pick:Array<Dynamic> = cast[FlxG.random.int(0, cast.length - 1)];
+		var pick:Array<Dynamic> = roster[FlxG.random.int(0, roster.length - 1)];
 		var onLeft:Bool = pick[4];
 		menuX = onLeft ? 880 : 450;
 
