@@ -18,6 +18,8 @@ import lime.utils.Assets;
 import flixel.system.FlxSound;
 import openfl.utils.Assets as OpenFlAssets;
 import WeekData;
+import flixel.system.FlxAssets.FlxShader;
+import openfl.filters.ShaderFilter;
 #if MODS_ALLOWED
 import sys.FileSystem;
 #end
@@ -50,6 +52,15 @@ class FreeplayState extends MusicBeatState
 	var intendedColor:Int;
 	var colorTween:FlxTween;
 
+	public static var category:String = null; // null = the Nightmare / Extras screen
+	static var categoryIndex:Int = 0;
+	var labels:Array<Alphabet> = [];
+	var arrowLeft:Alphabet;
+	var arrowRight:Alphabet;
+	var diffNames:Array<String> = [];
+	var glitch:GlitchShader;
+	var glitchPower:Float = 0;
+
 	override function create()
 	{
 		Paths.clearStoredMemory();
@@ -64,42 +75,26 @@ class FreeplayState extends MusicBeatState
 		DiscordClient.changePresence("In the Menus", null);
 		#end
 
-		for (i in 0...WeekData.weeksList.length) {
-			if(weekIsLocked(WeekData.weeksList[i])) continue;
-
-			var leWeek:WeekData = WeekData.weeksLoaded.get(WeekData.weeksList[i]);
-			var leSongs:Array<String> = [];
-			var leChars:Array<String> = [];
-
-			for (j in 0...leWeek.songs.length)
-			{
-				leSongs.push(leWeek.songs[j][0]);
-				leChars.push(leWeek.songs[j][1]);
-			}
-
-			WeekData.setDirectoryFromWeek(leWeek);
-			for (song in leWeek.songs)
-			{
-				var colors:Array<Int> = song[2];
-				if(colors == null || colors.length < 3)
-				{
-					colors = [146, 113, 253];
-				}
-				addSong(song[0], i, song[1], FlxColor.fromRGB(colors[0], colors[1], colors[2]));
-			}
-		}
 		WeekData.loadTheFirstEnabledMod();
-
-		/*		//KIND OF BROKEN NOW AND ALSO PRETTY USELESS//
-
-		var initSonglist = CoolUtil.coolTextFile(Paths.txt('freeplaySonglist'));
-		for (i in 0...initSonglist.length)
+		if (category == null)
 		{
-			if(initSonglist[i] != null && initSonglist[i].length > 0) {
-				var songArray:Array<String> = initSonglist[i].split(":");
-				addSong(songArray[0], 0, songArray[1], Std.parseInt(songArray[2]));
-			}
-		}*/
+			createChooser();
+			super.create();
+			return;
+		}
+
+		// name:week:icon:colour:label
+		for (line in CoolUtil.coolTextFile(SUtil.getPath() + Paths.getPreloadPath('data/freeplay/' + category + '/freeplaySonglist_en-us.txt')))
+		{
+			var data:Array<String> = line.trim().split(':');
+			if (data.length < 5) continue;
+			// 0xFFRRGGBB: read only RRGGBB so it can't overflow on 32-bit phones
+			addSong(data[0], 0, data[2], 0xFF000000 | Std.parseInt('0x' + data[3].substr(4)));
+			diffNames.push(data[4]);
+		}
+
+		glitch = new GlitchShader();
+		FlxG.camera.setFilters([new ShaderFilter(glitch)]);
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.globalAntialiasing;
@@ -211,8 +206,68 @@ class FreeplayState extends MusicBeatState
 		super.create();
 	}
 
+	function createChooser()
+	{
+		var back:FlxSprite = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
+		back.color = 0xFF33009A;
+		back.antialiasing = ClientPrefs.globalAntialiasing;
+		back.screenCenter();
+		add(back);
+
+		var names:Array<String> = ['Nightmare', 'Extras'];
+		for (i in 0...names.length)
+		{
+			var label:Alphabet = new Alphabet(0, 0, names[i], true, false);
+			label.screenCenter();
+			label.y += i * 90 - 45;
+			labels.push(label);
+			add(label);
+		}
+		arrowLeft = new Alphabet(0, 0, '>', true, false);
+		arrowRight = new Alphabet(0, 0, '<', true, false);
+		add(arrowLeft);
+		add(arrowRight);
+		changeCategory(0);
+
+		#if android
+		addVirtualPad(UP_DOWN, A_B);
+		#end
+	}
+
+	function changeCategory(change:Int)
+	{
+		categoryIndex = (categoryIndex + change + 2) % 2;
+		for (i in 0...labels.length) labels[i].alpha = i == categoryIndex ? 1 : 0.6;
+		var label:Alphabet = labels[categoryIndex];
+		arrowLeft.x = label.x - 63;
+		arrowRight.x = label.x + label.width + 15;
+		arrowLeft.y = arrowRight.y = label.y;
+	}
+
+	function updateChooser(elapsed:Float)
+	{
+		if (controls.UI_UP_P || controls.UI_DOWN_P)
+		{
+			FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+			changeCategory(1);
+		}
+		if (controls.BACK)
+		{
+			FlxG.sound.play(Paths.sound('cancelMenu'));
+			MusicBeatState.switchState(new MainMenuState());
+		}
+		else if (controls.ACCEPT)
+		{
+			FlxG.sound.play(Paths.sound('confirmMenu'));
+			category = categoryIndex == 0 ? 'nightmare' : 'extras';
+			curSelected = 0;
+			MusicBeatState.switchState(new FreeplayState());
+		}
+		super.update(elapsed);
+	}
+
 	override function closeSubState() {
-		changeSelection(0, false);
+		if (category != null) changeSelection(0, false);
 		persistentUpdate = true;
 		super.closeSubState();
 	}
@@ -252,6 +307,16 @@ class FreeplayState extends MusicBeatState
 		{
 			FlxG.sound.music.volume += 0.5 * FlxG.elapsed;
 		}
+
+		if (category == null)
+		{
+			updateChooser(elapsed);
+			return;
+		}
+
+		// colour-split glitch that fades out after each move
+		glitchPower = Math.max(0, glitchPower - elapsed * 2.5);
+		glitch.amount.value = [glitchPower * FlxG.random.float(0.004, 0.02)];
 
 		lerpScore = Math.floor(FlxMath.lerp(lerpScore, intendedScore, CoolUtil.boundTo(elapsed * 24, 0, 1)));
 		lerpRating = FlxMath.lerp(lerpRating, intendedRating, CoolUtil.boundTo(elapsed * 12, 0, 1));
@@ -322,7 +387,8 @@ class FreeplayState extends MusicBeatState
 				colorTween.cancel();
 			}
 			FlxG.sound.play(Paths.sound('cancelMenu'));
-			MusicBeatState.switchState(new MainMenuState());
+			category = null;
+			MusicBeatState.switchState(new FreeplayState());
 		}
 
 		if(ctrl)
@@ -416,6 +482,7 @@ class FreeplayState extends MusicBeatState
 			curDifficulty = CoolUtil.difficulties.length-1;
 		if (curDifficulty >= CoolUtil.difficulties.length)
 			curDifficulty = 0;
+		if (diffNames.length == 0) return;
 
 		lastDifficultyName = CoolUtil.difficulties[curDifficulty];
 
@@ -425,7 +492,8 @@ class FreeplayState extends MusicBeatState
 		#end
 
 		PlayState.storyDifficulty = curDifficulty;
-		diffText.text = '< ' + CoolUtil.difficultyString() + ' >';
+		diffText.text = '< ' + diffNames[curSelected] + ' >';
+		diffText.color = 0xFFFF2020;
 		positionHighscore();
 	}
 
@@ -487,45 +555,10 @@ class FreeplayState extends MusicBeatState
 		Paths.currentModDirectory = songs[curSelected].folder;
 		PlayState.storyWeek = songs[curSelected].week;
 
-		CoolUtil.difficulties = CoolUtil.defaultDifficulties.copy();
-		var diffStr:String = WeekData.getCurrentWeek().difficulties;
-		if(diffStr != null) diffStr = diffStr.trim(); //Fuck you HTML5
-
-		if(diffStr != null && diffStr.length > 0)
-		{
-			var diffs:Array<String> = diffStr.split(',');
-			var i:Int = diffs.length - 1;
-			while (i > 0)
-			{
-				if(diffs[i] != null)
-				{
-					diffs[i] = diffs[i].trim();
-					if(diffs[i].length < 1) diffs.remove(diffs[i]);
-				}
-				--i;
-			}
-
-			if(diffs.length > 0 && diffs[0].length > 0)
-			{
-				CoolUtil.difficulties = diffs;
-			}
-		}
-		
-		if(CoolUtil.difficulties.contains(CoolUtil.defaultDifficulty))
-		{
-			curDifficulty = Math.round(Math.max(0, CoolUtil.defaultDifficulties.indexOf(CoolUtil.defaultDifficulty)));
-		}
-		else
-		{
-			curDifficulty = 0;
-		}
-
-		var newPos:Int = CoolUtil.difficulties.indexOf(lastDifficultyName);
-		//trace('Pos of ' + lastDifficultyName + ' is ' + newPos);
-		if(newPos > -1)
-		{
-			curDifficulty = newPos;
-		}
+		CoolUtil.difficulties = ['Normal'];
+		curDifficulty = 0;
+		glitchPower = 1;
+		if (diffText != null) changeDiff();
 	}
 
 	private function positionHighscore() {
@@ -535,6 +568,27 @@ class FreeplayState extends MusicBeatState
 		scoreBG.x = FlxG.width - (scoreBG.scale.x / 2);
 		diffText.x = Std.int(scoreBG.x + (scoreBG.width / 2));
 		diffText.x -= diffText.width / 2;
+	}
+}
+
+class GlitchShader extends FlxShader
+{
+	@:glFragmentSource('
+		#pragma header
+		uniform float amount;
+		void main()
+		{
+			vec2 uv = openfl_TextureCoordv;
+			vec4 mid = flixel_texture2D(bitmap, uv);
+			float r = flixel_texture2D(bitmap, uv + vec2(amount, 0.0)).r;
+			float b = flixel_texture2D(bitmap, uv - vec2(amount, 0.0)).b;
+			gl_FragColor = vec4(r, mid.g, b, mid.a);
+		}
+	')
+	public function new()
+	{
+		super();
+		amount.value = [0.0];
 	}
 }
 
