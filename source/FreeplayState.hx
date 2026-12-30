@@ -18,6 +18,8 @@ import lime.utils.Assets;
 import flixel.system.FlxSound;
 import openfl.utils.Assets as OpenFlAssets;
 import WeekData;
+import flixel.system.FlxAssets.FlxShader;
+import openfl.filters.ShaderFilter;
 #if MODS_ALLOWED
 import sys.FileSystem;
 #end
@@ -57,6 +59,9 @@ class FreeplayState extends MusicBeatState
 	var arrowLeft:Alphabet;
 	var arrowRight:Alphabet;
 	var diffNames:Array<String> = [];
+	var glitch:GlitchShader;
+	var glitchPower:Float = 0;
+	var glitchTimer:Float = 1;
 
 	override function create()
 	{
@@ -116,6 +121,11 @@ class FreeplayState extends MusicBeatState
 		add(grpSongs);
 
 		Main.CrashLog.step("freeplay: background ok");
+		if (ClientPrefs.flashing)
+		{
+			glitch = new GlitchShader();
+			FlxG.camera.setFilters([new ShaderFilter(glitch)]);
+		}
 
 		for (i in 0...songs.length)
 		{
@@ -285,6 +295,33 @@ class FreeplayState extends MusicBeatState
 		super.update(elapsed);
 	}
 
+	// the later songs glitch harder, like on PC
+	function songGlitch():Float
+	{
+		return switch (songs[curSelected].songName.toLowerCase())
+		{
+			case 'fire corn' | 'spamming': 0.5;
+			case 'improbability' | 'combat': 0.7;
+			case 'final nightmare': 1;
+			case 'allusion' | 'accusation': 0.6;
+			default: 0;
+		}
+	}
+
+	function updateGlitch(elapsed:Float)
+	{
+		if (glitch == null) return;
+		glitchTimer -= elapsed;
+		if (glitchTimer <= 0)
+		{
+			glitchTimer = FlxG.random.float(0.3, 1.2);
+			glitchPower = songGlitch();
+			if (glitchPower >= 1) FlxG.camera.shake(0.004, 0.15);
+		}
+		glitchPower = Math.max(0, glitchPower - elapsed * 2);
+		glitch.amount.value = [glitchPower * FlxG.random.float(0.003, 0.015)];
+	}
+
 	override function closeSubState() {
 		if (!isChooser) changeSelection(0, false);
 		persistentUpdate = true;
@@ -332,6 +369,7 @@ class FreeplayState extends MusicBeatState
 			updateChooser(elapsed);
 			return;
 		}
+		updateGlitch(elapsed);
 
 
 		lerpScore = Math.floor(FlxMath.lerp(lerpScore, intendedScore, CoolUtil.boundTo(elapsed * 24, 0, 1)));
@@ -466,7 +504,8 @@ class FreeplayState extends MusicBeatState
 			if (FlxG.keys.pressed.SHIFT){
 				LoadingState.loadAndSwitchState(new ChartingState());
 			}else{
-				LoadingState.loadAndSwitchState(new PlayState());
+				persistentUpdate = false;
+				MusicBeatState.switchState(new SkinSelectState());
 			}
 
 			FlxG.sound.music.volume = 0;
@@ -572,6 +611,7 @@ class FreeplayState extends MusicBeatState
 		PlayState.storyWeek = songs[curSelected].week;
 
 		CoolUtil.difficulties = ['Normal'];
+		glitchPower = songGlitch();
 		curDifficulty = 0;
 		if (diffText != null) changeDiff();
 	}
@@ -583,6 +623,27 @@ class FreeplayState extends MusicBeatState
 		scoreBG.x = FlxG.width - (scoreBG.scale.x / 2);
 		diffText.x = Std.int(scoreBG.x + (scoreBG.width / 2));
 		diffText.x -= diffText.width / 2;
+	}
+}
+
+class GlitchShader extends FlxShader
+{
+	@:glFragmentSource('
+		#pragma header
+		uniform float amount;
+		void main()
+		{
+			vec2 uv = openfl_TextureCoordv;
+			vec4 mid = texture2D(bitmap, uv);
+			float r = texture2D(bitmap, uv + vec2(amount, 0.0)).r;
+			float b = texture2D(bitmap, uv - vec2(amount, 0.0)).b;
+			gl_FragColor = vec4(r, mid.g, b, mid.a);
+		}
+	')
+	public function new()
+	{
+		super();
+		amount.value = [0.0];
 	}
 }
 
