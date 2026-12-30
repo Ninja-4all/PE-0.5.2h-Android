@@ -34,6 +34,7 @@ class Main extends Sprite
 		super();
 
  	        SUtil.gameCrashCheck();
+		CrashLog.install();
 
 		if (stage != null)
 		{
@@ -70,6 +71,7 @@ class Main extends Sprite
 		}
 
 		SUtil.doTheCheck();
+		CrashLog.step("game started");
 
 		#if !debug
 		initialState = TitleState;
@@ -92,6 +94,42 @@ class Main extends Sprite
 		#if html5
 		FlxG.autoPause = false;
 		FlxG.mouse.visible = false;
+		#end
+	}
+}
+
+// writes .PsychEngine/crashlog.txt so crashes can be shared
+class CrashLog
+{
+	public static function install():Void
+	{
+		// runs before SUtil's own handler, which closes the game
+		Lib.current.loaderInfo.uncaughtErrorEvents.addEventListener(openfl.events.UncaughtErrorEvent.UNCAUGHT_ERROR,
+			function(e:openfl.events.UncaughtErrorEvent)
+			{
+				step("CRASH: " + Std.string(e.error) + "\n" + haxe.CallStack.toString(haxe.CallStack.exceptionStack()));
+			}, false, 100);
+		#if cpp
+		untyped __global__.__hxcpp_set_critical_error_handler(critical);
+		#end
+	}
+
+	static function critical(message:String):Void
+	{
+		step("CRITICAL CRASH: " + message + "\n" + haxe.CallStack.toString(haxe.CallStack.callStack()));
+		throw message;
+	}
+
+	public static function step(message:String):Void
+	{
+		#if sys
+		try
+		{
+			var out = sys.io.File.append(SUtil.getPath() + "crashlog.txt", false);
+			out.writeString(Date.now().toString() + "  " + message + "\n");
+			out.close();
+		}
+		catch (e:Dynamic) {}
 		#end
 	}
 }
