@@ -18,8 +18,6 @@ import lime.utils.Assets;
 import flixel.system.FlxSound;
 import openfl.utils.Assets as OpenFlAssets;
 import WeekData;
-import flixel.system.FlxAssets.FlxShader;
-import openfl.filters.ShaderFilter;
 #if MODS_ALLOWED
 import sys.FileSystem;
 #end
@@ -58,8 +56,6 @@ class FreeplayState extends MusicBeatState
 	var arrowLeft:Alphabet;
 	var arrowRight:Alphabet;
 	var diffNames:Array<String> = [];
-	var glitch:GlitchShader;
-	var glitchPower:Float = 0;
 
 	override function create()
 	{
@@ -83,18 +79,31 @@ class FreeplayState extends MusicBeatState
 			return;
 		}
 
+		Main.CrashLog.step("freeplay: " + category);
 		// name:week:icon:colour:label
-		for (line in CoolUtil.coolTextFile(SUtil.getPath() + Paths.getPreloadPath('data/freeplay/' + category + '/freeplaySonglist_en-us.txt')))
+		var list:Array<String> = category == 'nightmare' ? [
+			"Illusion:1:bf-night:0xFF002338:DISTORTED",
+			"Distortion:1:bf-night:0xFF002338:DISTORTED",
+			"Vanishing:2:eteled:0xFF2D000C:DELETED",
+			"No Traces:2:eteled:0xFF2D000C:DELETED",
+			"Fire Corn:3:bambi:0xFF002E09:SPAM",
+			"Spamming:3:bambi:0xFF002E09:SPAM",
+			"Improbability:4:tricky:0xFF3E0000:MAD",
+			"Combat:4:tricky:0xFF3E0000:MAD",
+			"Final Nightmare:1:everyone:0xFF000000:NIGHTMARE",
+			"Relief:3:gf:0xFFF80074:LOVE"
+		] : [
+			"Allusion:1:bf-night-b:0xFF9F2C86:DISTORTED",
+			"Accusation:3:black:0xFF330F0F:BETRAYAL",
+			"Relief (Alt):3:gf:0xFFF80074:LOVE"
+		];
+		for (line in list)
 		{
-			var data:Array<String> = line.trim().split(':');
-			if (data.length < 5) continue;
+			var data:Array<String> = line.split(':');
 			// 0xFFRRGGBB: read only RRGGBB so it can't overflow on 32-bit phones
 			addSong(data[0], 0, data[2], 0xFF000000 | Std.parseInt('0x' + data[3].substr(4)));
 			diffNames.push(data[4]);
 		}
-
-		glitch = new GlitchShader();
-		FlxG.camera.setFilters([new ShaderFilter(glitch)]);
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.globalAntialiasing;
@@ -104,8 +113,11 @@ class FreeplayState extends MusicBeatState
 		grpSongs = new FlxTypedGroup<Alphabet>();
 		add(grpSongs);
 
+		Main.CrashLog.step("freeplay: background ok");
+
 		for (i in 0...songs.length)
 		{
+			Main.CrashLog.step("song " + songs[i].songName);
 			var songText:Alphabet = new Alphabet(0, (70 * i) + 30, songs[i].songName, true, false);
 			songText.isMenuItem = true;
 			songText.targetY = i;
@@ -151,6 +163,7 @@ class FreeplayState extends MusicBeatState
 
 		add(scoreText);
 
+		Main.CrashLog.step("freeplay: list built");
 		if(curSelected >= songs.length) curSelected = 0;
 		bg.color = songs[curSelected].color;
 		intendedColor = bg.color;
@@ -200,10 +213,12 @@ class FreeplayState extends MusicBeatState
 		add(text);
 
                 #if android
+                Main.CrashLog.step("freeplay: buttons");
                 addVirtualPad(FULL, A_B_C_X_Y);
                 #end
 
 		super.create();
+		Main.CrashLog.step("freeplay: ready");
 	}
 
 	function createChooser()
@@ -314,9 +329,6 @@ class FreeplayState extends MusicBeatState
 			return;
 		}
 
-		// colour-split glitch that fades out after each move
-		glitchPower = Math.max(0, glitchPower - elapsed * 2.5);
-		glitch.amount.value = [glitchPower * FlxG.random.float(0.004, 0.02)];
 
 		lerpScore = Math.floor(FlxMath.lerp(lerpScore, intendedScore, CoolUtil.boundTo(elapsed * 24, 0, 1)));
 		lerpRating = FlxMath.lerp(lerpRating, intendedRating, CoolUtil.boundTo(elapsed * 12, 0, 1));
@@ -557,7 +569,6 @@ class FreeplayState extends MusicBeatState
 
 		CoolUtil.difficulties = ['Normal'];
 		curDifficulty = 0;
-		glitchPower = 1;
 		if (diffText != null) changeDiff();
 	}
 
@@ -568,27 +579,6 @@ class FreeplayState extends MusicBeatState
 		scoreBG.x = FlxG.width - (scoreBG.scale.x / 2);
 		diffText.x = Std.int(scoreBG.x + (scoreBG.width / 2));
 		diffText.x -= diffText.width / 2;
-	}
-}
-
-class GlitchShader extends FlxShader
-{
-	@:glFragmentSource('
-		#pragma header
-		uniform float amount;
-		void main()
-		{
-			vec2 uv = openfl_TextureCoordv;
-			vec4 mid = flixel_texture2D(bitmap, uv);
-			float r = flixel_texture2D(bitmap, uv + vec2(amount, 0.0)).r;
-			float b = flixel_texture2D(bitmap, uv - vec2(amount, 0.0)).b;
-			gl_FragColor = vec4(r, mid.g, b, mid.a);
-		}
-	')
-	public function new()
-	{
-		super();
-		amount.value = [0.0];
 	}
 }
 
