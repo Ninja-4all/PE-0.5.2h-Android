@@ -52,6 +52,7 @@ class FreeplayState extends MusicBeatState
 
 	public static var category:String = null; // null = the Nightmare / Extras screen
 	static var categoryIndex:Int = 0;
+	var isChooser:Bool = false; // which screen THIS state is showing
 	var labels:Array<Alphabet> = [];
 	var arrowLeft:Alphabet;
 	var arrowRight:Alphabet;
@@ -74,6 +75,7 @@ class FreeplayState extends MusicBeatState
 		WeekData.loadTheFirstEnabledMod();
 		if (category == null)
 		{
+			isChooser = true;
 			createChooser();
 			super.create();
 			return;
@@ -269,6 +271,7 @@ class FreeplayState extends MusicBeatState
 		if (controls.BACK)
 		{
 			FlxG.sound.play(Paths.sound('cancelMenu'));
+			persistentUpdate = false;
 			MusicBeatState.switchState(new MainMenuState());
 		}
 		else if (controls.ACCEPT)
@@ -276,13 +279,14 @@ class FreeplayState extends MusicBeatState
 			FlxG.sound.play(Paths.sound('confirmMenu'));
 			category = categoryIndex == 0 ? 'nightmare' : 'extras';
 			curSelected = 0;
+			persistentUpdate = false;
 			MusicBeatState.switchState(new FreeplayState());
 		}
 		super.update(elapsed);
 	}
 
 	override function closeSubState() {
-		if (category != null) changeSelection(0, false);
+		if (!isChooser) changeSelection(0, false);
 		persistentUpdate = true;
 		super.closeSubState();
 	}
@@ -323,7 +327,7 @@ class FreeplayState extends MusicBeatState
 			FlxG.sound.music.volume += 0.5 * FlxG.elapsed;
 		}
 
-		if (category == null)
+		if (isChooser)
 		{
 			updateChooser(elapsed);
 			return;
