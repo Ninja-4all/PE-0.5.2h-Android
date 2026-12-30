@@ -62,6 +62,9 @@ jobs:
           root=$(dirname "$(find "$RUNNER_TEMP/mod" -type d -name mods | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-)")
           echo "Mod folder: $root"
           test -d "$root/assets" && test -d "$root/mods"
+          # remove the vanilla songs and weeks to save space
+          rm -rf assets/week[2-6] assets/songs/* assets/preload/weeks/* assets/preload/data/*/
+          sed -i '/week[2-6]/d' Project.xml
           for d in data images music sounds weeks characters stages; do
             if [ -d "$root/assets/$d" ]; then mkdir -p "assets/preload/$d" && cp -r "$root/assets/$d/." "assets/preload/$d/"; fi
           done
@@ -71,7 +74,7 @@ jobs:
           rm -rf example_mods && cp -r "$root/mods" example_mods
           {
             (cd assets/preload && find . -type f | sed 's|^\./|assets/|')
-            (cd assets && find shared songs week[2-6] -type f | sed 's|^|assets/|')
+            (cd assets && find shared songs -type f | sed 's|^|assets/|')
             (cd example_mods && find . -type f | sed 's|^\./|mods/|')
           } | grep -v '\.mp3$' > "$RUNNER_TEMP/filelist.txt"
           cp "$RUNNER_TEMP/filelist.txt" assets/preload/filelist.txt
