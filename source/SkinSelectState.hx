@@ -67,7 +67,7 @@ class SkinSelectState extends MusicBeatState
 		add(new FlxSprite(0, 600).makeGraphic(FlxG.width, 6, FlxColor.WHITE));
 		write(10, 'SKIN SELECTOR', 62, CENTER);
 		nameText = write(80, '', 28, CENTER);
-		write(618, 'Song: ' + PlayState.SONG.song + ' (Mechanics: STANDARD)', 20, LEFT);
+		write(618, 'Song: ' + PlayState.SONG.song + ' (Mechanics: ' + FreeplayState.mechName() + ')', 20, LEFT);
 		write(662, 'LEFT / RIGHT - Change Between Skins\nACCEPT - Select Skin and Start', 18, LEFT);
 
 		change(0);

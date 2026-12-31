@@ -213,6 +213,8 @@ class Paths
 
 	inline static public function music(key:String, ?library:String):Sound
 	{
+		// the mod's menu song is scaryMenu, so use it wherever the engine plays freakyMenu
+		if (key == 'freakyMenu') key = 'scaryMenu';
 		var file:Sound = returnSound('music', key, library);
 		return file;
 	}

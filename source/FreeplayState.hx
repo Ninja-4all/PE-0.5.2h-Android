@@ -62,6 +62,14 @@ class FreeplayState extends MusicBeatState
 	var glitch:GlitchShader;
 	var glitchPower:Float = 0;
 	var glitchTimer:Float = 1;
+	public static var mechDiff:Int = 2; // 0-3, read by the Lua scripts
+	var hasMech:Array<Bool> = [];
+	var mechBonus:Array<Int> = [];
+	var bpms:Array<Int> = [];
+	var mechText:FlxText;
+	var multText:FlxText;
+	var previewTimer:Float = 0;
+	var lastBeat:Int = -1;
 
 	override function create()
 	{
@@ -89,20 +97,20 @@ class FreeplayState extends MusicBeatState
 		Main.CrashLog.step("freeplay: " + category);
 		// name:week:icon:colour:label
 		var list:Array<String> = category == 'nightmare' ? [
-			"Illusion:1:bf-night:0xFF002338:DISTORTED",
-			"Distortion:1:bf-night:0xFF002338:DISTORTED",
-			"Vanishing:2:eteled:0xFF2D000C:DELETED",
-			"No Traces:2:eteled:0xFF2D000C:DELETED",
-			"Fire Corn:3:bambi:0xFF002E09:SPAM",
-			"Spamming:3:bambi:0xFF002E09:SPAM",
-			"Improbability:4:tricky:0xFF3E0000:MAD",
-			"Combat:4:tricky:0xFF3E0000:MAD",
-			"Final Nightmare:1:everyone:0xFF000000:NIGHTMARE",
-			"Relief:3:gf:0xFFF80074:LOVE"
+			"Illusion:1:bf-night:0xFF002338:DISTORTED:false:30:200",
+			"Distortion:1:bf-night:0xFF002338:DISTORTED:true:40:170",
+			"Vanishing:2:eteled:0xFF2D000C:DELETED:true:10:190",
+			"No Traces:2:eteled:0xFF2D000C:DELETED:true:20:185",
+			"Fire Corn:3:bambi:0xFF002E09:SPAM:true:10:250",
+			"Spamming:3:bambi:0xFF002E09:SPAM:true:20:200",
+			"Improbability:4:tricky:0xFF3E0000:MAD:true:10:185",
+			"Combat:4:tricky:0xFF3E0000:MAD:true:20:200",
+			"Final Nightmare:1:everyone:0xFF000000:NIGHTMARE:true:75:215",
+			"Relief:3:gf:0xFFF80074:LOVE:true:0:100"
 		] : [
-			"Allusion:1:bf-night-b:0xFF9F2C86:DISTORTED",
-			"Accusation:3:black:0xFF330F0F:BETRAYAL",
-			"Relief (Alt):3:gf:0xFFF80074:LOVE"
+			"Allusion:1:bf-night-b:0xFF9F2C86:DISTORTED:false:30:200",
+			"Accusation:3:black:0xFF330F0F:BETRAYAL:true:50:180",
+			"Relief (Alt):3:gf:0xFFF80074:LOVE:false:0:100"
 		];
 		for (line in list)
 		{
@@ -110,6 +118,9 @@ class FreeplayState extends MusicBeatState
 			// 0xFFRRGGBB: read only RRGGBB so it can't overflow on 32-bit phones
 			addSong(data[0], 0, data[2], 0xFF000000 | Std.parseInt('0x' + data[3].substr(4)));
 			diffNames.push(data[4]);
+			hasMech.push(data[5] == 'true');
+			mechBonus.push(Std.parseInt(data[6]));
+			bpms.push(Std.parseInt(data[7]));
 		}
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
@@ -174,6 +185,21 @@ class FreeplayState extends MusicBeatState
 		add(diffText);
 
 		add(scoreText);
+
+		// Mechanics Difficulty box, under the score
+		var boxX:Float = FlxG.width - 540;
+		var box:FlxSprite = new FlxSprite(boxX, 90).makeGraphic(540, 90, 0xFF000000);
+		box.alpha = 0.6;
+		add(box);
+		var mechTitle:FlxText = new FlxText(boxX + 10, 100, 0, 'MECHANICS DIFFICULTY:', 28);
+		mechTitle.setFormat(Paths.font('vcr.ttf'), 28, FlxColor.WHITE);
+		add(mechTitle);
+		mechText = new FlxText(boxX + 10, 140, 0, '', 28);
+		mechText.setFormat(Paths.font('vcr.ttf'), 28, 0xFFFF0099);
+		add(mechText);
+		multText = new FlxText(boxX + 250, 140, 280, '', 28);
+		multText.setFormat(Paths.font('vcr.ttf'), 28, FlxColor.WHITE, RIGHT);
+		add(multText);
 
 		Main.CrashLog.step("freeplay: list built");
 		if(curSelected >= songs.length) curSelected = 0;
@@ -310,6 +336,19 @@ class FreeplayState extends MusicBeatState
 
 	function updateGlitch(elapsed:Float)
 	{
+		// the screen bumps on each beat of the song that's playing
+		if (instPlaying == curSelected && FlxG.sound.music != null)
+		{
+			var beat:Int = Math.floor(FlxG.sound.music.time / (60000 / bpms[curSelected]));
+			if (beat != lastBeat)
+			{
+				lastBeat = beat;
+				if (ClientPrefs.camZooms) FlxG.camera.zoom = 1.025;
+				if (songGlitch() > 0 && beat % 4 == 0) glitchPower = songGlitch();
+			}
+		}
+		FlxG.camera.zoom = FlxMath.lerp(1, FlxG.camera.zoom, Math.max(0, 1 - elapsed * 7));
+
 		if (glitch == null) return;
 		glitchTimer -= elapsed;
 		if (glitchTimer <= 0)
@@ -319,7 +358,27 @@ class FreeplayState extends MusicBeatState
 			if (glitchPower >= 1) FlxG.camera.shake(0.004, 0.15);
 		}
 		glitchPower = Math.max(0, glitchPower - elapsed * 2);
-		glitch.amount.value = [glitchPower * FlxG.random.float(0.003, 0.015)];
+		glitch.amount.value = [glitchPower * FlxG.random.float(0.006, 0.022)];
+	}
+
+	function changeMech(change:Int)
+	{
+		mechDiff = (mechDiff + change + 4) % 4;
+		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
+		updateMech();
+	}
+
+	public static function mechName():String
+	{
+		return ['NONE', 'EASY', 'STANDARD', 'HARD'][mechDiff];
+	}
+
+	function updateMech()
+	{
+		if (mechText == null) return;
+		mechText.text = '< ' + mechName() + ' >';
+		var bonus:Float = hasMech[curSelected] ? mechBonus[curSelected] / 100 * [0, 0.5, 1, 1.5][mechDiff] : 0;
+		multText.text = 'MULTIPLIER: ' + FlxMath.roundDecimal(1 + bonus, 2) + 'x';
 	}
 
 	override function closeSubState() {
@@ -395,7 +454,13 @@ class FreeplayState extends MusicBeatState
 		var upP = controls.UI_UP_P;
 		var downP = controls.UI_DOWN_P;
 		var accepted = controls.ACCEPT;
-		var space = FlxG.keys.justPressed.SPACE #if android || _virtualpad.buttonX.justPressed #end;
+		var autoPreview:Bool = false;
+		if (previewTimer > 0)
+		{
+			previewTimer -= elapsed;
+			autoPreview = previewTimer <= 0;
+		}
+		var space = autoPreview || FlxG.keys.justPressed.SPACE #if android || _virtualpad.buttonX.justPressed #end;
 		var ctrl = FlxG.keys.justPressed.CONTROL #if android || _virtualpad.buttonC.justPressed #end;
 
 		var shiftMult:Int = 1;
@@ -429,9 +494,9 @@ class FreeplayState extends MusicBeatState
 		}
 
 		if (controls.UI_LEFT_P)
-			changeDiff(-1);
+			changeMech(-1);
 		else if (controls.UI_RIGHT_P)
-			changeDiff(1);
+			changeMech(1);
 		else if (upP || downP) changeDiff();
 
 		if (controls.BACK)
@@ -442,6 +507,9 @@ class FreeplayState extends MusicBeatState
 			}
 			FlxG.sound.play(Paths.sound('cancelMenu'));
 			category = null;
+			destroyFreeplayVocals();
+			instPlaying = -1;
+			FlxG.sound.playMusic(Paths.music('freakyMenu'), 0.7);
 			MusicBeatState.switchState(new FreeplayState());
 		}
 
@@ -472,6 +540,8 @@ class FreeplayState extends MusicBeatState
 				vocals.looped = true;
 				vocals.volume = 0.7;
 				instPlaying = curSelected;
+				Conductor.changeBPM(bpms[curSelected]);
+				lastBeat = -1;
 				#end
 			}
 		}
@@ -611,9 +681,11 @@ class FreeplayState extends MusicBeatState
 		PlayState.storyWeek = songs[curSelected].week;
 
 		CoolUtil.difficulties = ['Normal'];
-		glitchPower = songGlitch();
+		glitchPower = Math.max(0.4, songGlitch());
 		curDifficulty = 0;
 		if (diffText != null) changeDiff();
+		previewTimer = 0.6;
+		updateMech();
 	}
 
 	private function positionHighscore() {

@@ -176,7 +176,7 @@ class FunkinLua {
 		// settings the Nightmares scripts expect (the PC mod's "Mod" options, default values)
 		set('animIcons', true);
 		set('skin', SkinSelectState.skin); // chosen in the Skin Selector, 'ic' = default BF
-		set('mechDiff', 2); // mechanics difficulty: STANDARD
+		set('mechDiff', FreeplayState.mechDiff); // picked in Freeplay
 		set('windowFunctions', false); // moves the PC window, so off on phones
 		set('showCutscene', false);
 		set('babyMode', false);
