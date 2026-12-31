@@ -5,18 +5,22 @@ import flixel.FlxSprite;
 import flixel.text.FlxText;
 import flixel.util.FlxColor;
 import openfl.display.BitmapData;
+import openfl.geom.Matrix;
 import openfl.geom.Point;
 import openfl.geom.Rectangle;
 import sys.io.File;
 
 using StringTools;
 
+typedef Preview = {image:BitmapData, width:Int, height:Int, count:Int};
+
 // The mod's Skin Selector: shown after picking a song in Freeplay
 class SkinSelectState extends MusicBeatState
 {
 	public static var skin:String = 'ic'; // read by the Lua scripts
 	static var selected:Int = 0;
-	static var previews:Map<String, BitmapData> = new Map();
+	static var previews:Map<String, Preview> = new Map();
+	static inline var SIZE:Float = 0.65; // how big the PC mod draws them
 
 	// character file, name shown, background colour
 	static var skins:Array<Array<Dynamic>> = [
@@ -81,8 +85,8 @@ class SkinSelectState extends MusicBeatState
 		return t;
 	}
 
-	// only one frame is kept: the full sheets are too big to hold several on a phone
-	function preview(name:String):BitmapData
+	// only the idle frames are kept: the full sheets are too big to hold several on a phone
+	function preview(name:String):Preview
 	{
 		if (previews.exists(name)) return previews.get(name);
 
@@ -94,24 +98,46 @@ class SkinSelectState extends MusicBeatState
 			if (a.anim == 'idle') prefix = a.name;
 
 		var sheetPath:String = root + 'images/' + json.image;
-		var frame:Xml = null;
+		var frames:Array<Xml> = [];
 		for (node in Xml.parse(clean(File.getContent(sheetPath + '.xml'))).firstElement().elements())
+			if (node.get('name').startsWith(prefix)) frames.push(node);
+
+		var cellW:Int = 1;
+		var cellH:Int = 1;
+		for (f in frames)
 		{
-			if (node.get('name').startsWith(prefix))
-			{
-				frame = node;
-				break;
-			}
+			cellW = Std.int(Math.max(cellW, Math.ceil(number(f, 'frameWidth', number(f, 'width', 0)) * SIZE)));
+			cellH = Std.int(Math.max(cellH, Math.ceil(number(f, 'frameHeight', number(f, 'height', 0)) * SIZE)));
 		}
 
+		// lay the frames out in a small grid
+		var columns:Int = Std.int(Math.max(1, Math.floor(4096 / cellW)));
 		var sheet:BitmapData = BitmapData.fromFile(sheetPath + '.png');
-		var w:Int = Std.parseInt(frame.get('width'));
-		var h:Int = Std.parseInt(frame.get('height'));
-		var out:BitmapData = new BitmapData(w, h, true, 0);
-		out.copyPixels(sheet, new Rectangle(Std.parseInt(frame.get('x')), Std.parseInt(frame.get('y')), w, h), new Point());
+		var out:BitmapData = new BitmapData(cellW * columns, cellH * Math.ceil(frames.length / columns), true, 0);
+		for (i in 0...frames.length)
+		{
+			var f:Xml = frames[i];
+			var w:Int = number(f, 'width', 0);
+			var h:Int = number(f, 'height', 0);
+			var piece:BitmapData = new BitmapData(w, h, true, 0);
+			piece.copyPixels(sheet, new Rectangle(number(f, 'x', 0), number(f, 'y', 0), w, h), new Point());
+			var place:Matrix = new Matrix(SIZE, 0, 0, SIZE,
+				(i % columns) * cellW - number(f, 'frameX', 0) * SIZE,
+				Std.int(i / columns) * cellH - number(f, 'frameY', 0) * SIZE);
+			out.draw(piece, place, null, null, null, true);
+			piece.dispose();
+		}
 		sheet.dispose();
-		previews.set(name, out);
-		return out;
+
+		var result:Preview = {image: out, width: cellW, height: cellH, count: frames.length};
+		previews.set(name, result);
+		return result;
+	}
+
+	static function number(node:Xml, key:String, fallback:Int):Int
+	{
+		var value:String = node.get(key);
+		return value == null ? fallback : Std.parseInt(value);
 	}
 
 	static function clean(text:String):String
@@ -133,8 +159,10 @@ class SkinSelectState extends MusicBeatState
 			var name:String = skins[(selected + i - 1 + skins.length) % skins.length][0];
 			var spr:FlxSprite = shown[i];
 			Main.CrashLog.step("skin preview " + name);
-			spr.loadGraphic(preview(name), false, 0, 0, true); // a copy, so the cache survives
-			spr.setGraphicSize(0, i == 1 ? 340 : 260);
+			var p:Preview = preview(name);
+			spr.loadGraphic(p.image, true, p.width, p.height, true); // a copy, so the cache survives
+			spr.animation.add('idle', [for (n in 0...p.count) n], 24, true);
+			spr.animation.play('idle');
 			spr.updateHitbox();
 			spr.flipX = true;
 			spr.x = FlxG.width / 2 + (i - 1) * 470 - spr.width / 2;
