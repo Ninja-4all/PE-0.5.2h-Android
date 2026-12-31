@@ -69,7 +69,7 @@ class FreeplayState extends MusicBeatState
 	var mechText:FlxText;
 	var multText:FlxText;
 	var previewTimer:Float = 0;
-	var lastBeat:Int = -1;
+	var previewBeat:Int = -1;
 
 	override function create()
 	{
@@ -340,9 +340,9 @@ class FreeplayState extends MusicBeatState
 		if (instPlaying == curSelected && FlxG.sound.music != null)
 		{
 			var beat:Int = Math.floor(FlxG.sound.music.time / (60000 / bpms[curSelected]));
-			if (beat != lastBeat)
+			if (beat != previewBeat)
 			{
-				lastBeat = beat;
+				previewBeat = beat;
 				if (ClientPrefs.camZooms) FlxG.camera.zoom = 1.025;
 				if (songGlitch() > 0 && beat % 4 == 0) glitchPower = songGlitch();
 			}
@@ -541,7 +541,7 @@ class FreeplayState extends MusicBeatState
 				vocals.volume = 0.7;
 				instPlaying = curSelected;
 				Conductor.changeBPM(bpms[curSelected]);
-				lastBeat = -1;
+				previewBeat = -1;
 				#end
 			}
 		}
