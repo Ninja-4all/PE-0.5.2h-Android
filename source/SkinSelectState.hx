@@ -12,7 +12,7 @@ import sys.io.File;
 
 using StringTools;
 
-typedef Preview = {image:BitmapData, width:Int, height:Int, count:Int};
+typedef Preview = {image:BitmapData, width:Int, height:Int, count:Int, feet:Int};
 
 // The mod's Skin Selector: shown after picking a song in Freeplay
 class SkinSelectState extends MusicBeatState
@@ -21,6 +21,7 @@ class SkinSelectState extends MusicBeatState
 	static var selected:Int = 0;
 	static var previews:Map<String, Preview> = new Map();
 	static inline var SIZE:Float = 0.65; // how big the PC mod draws them
+	static inline var FLOOR:Float = 560; // every skin's feet stand on this line
 
 	// character file, name shown, background colour
 	static var skins:Array<Array<Dynamic>> = [
@@ -129,7 +130,13 @@ class SkinSelectState extends MusicBeatState
 		}
 		sheet.dispose();
 
-		var result:Preview = {image: out, width: cellW, height: cellH, count: frames.length};
+		// lowest visible pixel of the first frame = where the feet are
+		var first:BitmapData = new BitmapData(cellW, cellH, true, 0);
+		first.copyPixels(out, new Rectangle(0, 0, cellW, cellH), new Point());
+		var seen:Rectangle = first.getColorBoundsRect(0xFF000000, 0x00000000, false);
+		first.dispose();
+
+		var result:Preview = {image: out, width: cellW, height: cellH, count: frames.length, feet: Std.int(seen.y + seen.height)};
 		previews.set(name, result);
 		return result;
 	}
@@ -166,7 +173,7 @@ class SkinSelectState extends MusicBeatState
 			spr.updateHitbox();
 			spr.flipX = true;
 			spr.x = FlxG.width / 2 + (i - 1) * 470 - spr.width / 2;
-			spr.y = 360 - spr.height / 2;
+			spr.y = FLOOR - p.feet;
 			spr.alpha = i == 1 ? 1 : 0.25;
 		}
 	}
