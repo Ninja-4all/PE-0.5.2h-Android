@@ -326,7 +326,8 @@ class FreeplayState extends MusicBeatState
 	{
 		return switch (songs[curSelected].songName.toLowerCase())
 		{
-			case 'fire corn' | 'spamming': 0.5;
+			case 'vanishing' | 'no traces': 0.6;
+			case 'fire corn' | 'spamming': 0.7;
 			case 'improbability' | 'combat': 0.7;
 			case 'final nightmare': 1;
 			case 'allusion' | 'accusation': 0.6;
@@ -344,7 +345,7 @@ class FreeplayState extends MusicBeatState
 			{
 				previewBeat = beat;
 				if (ClientPrefs.camZooms) FlxG.camera.zoom = 1.025;
-				if (songGlitch() > 0 && beat % 4 == 0) glitchPower = songGlitch();
+				if (songGlitch() > 0 && beat % 2 == 0) glitchPower = songGlitch();
 			}
 		}
 		FlxG.camera.zoom = FlxMath.lerp(1, FlxG.camera.zoom, Math.max(0, 1 - elapsed * 7));

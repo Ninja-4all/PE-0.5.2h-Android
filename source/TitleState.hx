@@ -5,6 +5,7 @@ import Discord.DiscordClient;
 import sys.thread.Thread;
 #end
 import flixel.FlxG;
+import flixel.math.FlxMath;
 import flixel.FlxSprite;
 import flixel.FlxState;
 import flixel.input.keyboard.FlxKey;
@@ -220,6 +221,7 @@ class TitleState extends MusicBeatState
 	var logoBl:FlxSprite;
 	var gfDance:FlxSprite;
 	var beatFlash:FlxSprite;
+	var logoScale:Float = 1;
 	var danceLeft:Bool = false;
 	var titleText:FlxSprite;
 	var swagShader:ColorSwap = null;
@@ -281,20 +283,19 @@ class TitleState extends MusicBeatState
 		fire.frames = Paths.getSparrowAtlas('menuFire');
 		fire.animation.addByPrefix('burn', 'Fire', 24, true);
 		fire.animation.play('burn');
-		fire.setGraphicSize(FlxG.width);
+		fire.setGraphicSize(Std.int(FlxG.width * 1.35)); // the art has empty space at the sides
 		fire.updateHitbox();
+		fire.screenCenter(X);
 		fire.y = FlxG.height - fire.height;
 		fire.antialiasing = ClientPrefs.globalAntialiasing;
 		add(fire);
 
 		swagShader = new ColorSwap();
-		logoBl = new FlxSprite();
-		logoBl.frames = Paths.getSparrowAtlas('logoBumpin');
-		logoBl.animation.addByPrefix('bump', 'logo bumpin', 24, false);
-		logoBl.animation.play('bump');
-		logoBl.setGraphicSize(680);
+		logoBl = new FlxSprite().loadGraphic(Paths.image('logo')); // the Nightmares logo
+		logoBl.setGraphicSize(700);
 		logoBl.updateHitbox();
 		logoBl.setPosition((FlxG.width - logoBl.width) / 2, 300 - logoBl.height / 2);
+		logoScale = logoBl.scale.x;
 		logoBl.antialiasing = ClientPrefs.globalAntialiasing;
 		logoBl.shader = swagShader.shader;
 		add(logoBl);
@@ -389,6 +390,11 @@ class TitleState extends MusicBeatState
 			Conductor.songPosition = FlxG.sound.music.time;
 		// FlxG.watch.addQuick('amp', FlxG.sound.music.amplitude);
 
+		if (logoBl != null)
+		{
+			var size:Float = FlxMath.lerp(logoScale, logoBl.scale.x, Math.max(0, 1 - elapsed * 7));
+			logoBl.scale.set(size, size);
+		}
 		if (beatFlash != null) beatFlash.alpha = Math.max(0, beatFlash.alpha - elapsed);
 		var pressedEnter:Bool = FlxG.keys.justPressed.ENTER || controls.ACCEPT;
 
@@ -543,7 +549,7 @@ class TitleState extends MusicBeatState
 		super.beatHit();
 
 		if(logoBl != null) 
-			logoBl.animation.play('bump', true);
+			logoBl.scale.set(logoScale * 1.05, logoScale * 1.05);
 		if (beatFlash != null && ClientPrefs.flashing)
 			beatFlash.alpha = 0.45;
 
